@@ -2,326 +2,433 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#000000">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>УльтраЗум 1000x</title>
 <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
   :root {
     --accent: #f59e0b;
-    --accent-glow: rgba(245, 158, 11, 0.45);
-    --bg: #000000;
-    --panel: rgba(15, 17, 23, 0.78);
+    --accent-glow: rgba(245, 158, 11, 0.35);
+    --ai: #38bdf8;
+    --ai-glow: rgba(56, 189, 248, 0.35);
+    --rec: #ef4444;
+    --glass: rgba(14, 16, 22, 0.72);
     --border: rgba(255, 255, 255, 0.14);
-    --text: #ffffff;
-    --muted: rgba(255, 255, 255, 0.6);
-    --danger: #ef4444;
-    --success: #10b981;
   }
+
   * {
     box-sizing: border-box;
     margin: 0;
     padding: 0;
-    user-select: none;
-    -webkit-user-select: none;
     -webkit-tap-highlight-color: transparent;
+    user-select: none;
   }
+
   html, body {
     width: 100%;
     height: 100%;
-    background: var(--bg);
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #000;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
     overflow: hidden;
     touch-action: none;
   }
-  #viewfinder-wrap {
+
+  /* Viewfinder GPU Layer */
+  #viewport {
     position: fixed;
     inset: 0;
-    background: #000;
     overflow: hidden;
-  }
-  #video-src {
-    display: none;
-  }
-  #main-canvas {
-    width: 100%;
-    height: 100%;
-    display: block;
-    object-fit: cover;
-  }
-  /* Сетка прицела */
-  #grid-overlay {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    display: none;
-    z-index: 4;
-  }
-  #grid-overlay.active {
-    display: block;
-  }
-  .grid-line-v1, .grid-line-v2 {
-    position: absolute;
-    top: 0; bottom: 0;
-    width: 1px;
-    background: rgba(255, 255, 255, 0.22);
-  }
-  .grid-line-v1 { left: 33.33%; }
-  .grid-line-v2 { left: 66.66%; }
-  .grid-line-h1, .grid-line-h2 {
-    position: absolute;
-    left: 0; right: 0;
-    height: 1px;
-    background: rgba(255, 255, 255, 0.22);
-  }
-  .grid-line-h1 { top: 33.33%; }
-  .grid-line-h2 { top: 66.66%; }
-  .crosshair-center {
-    position: absolute;
-    top: 50%; left: 50%;
-    width: 24px; height: 24px;
-    transform: translate(-50%, -50%);
-    border: 1.5px solid rgba(245, 158, 11, 0.75);
-    border-radius: 50%;
+    background: #000;
   }
 
-  /* Верхняя панель инструментов */
-  .top-bar {
+  #video-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform-origin: center center;
+    will-change: transform;
+  }
+
+  #video-layer.sharp-text {
+    filter: contrast(1.38) saturate(0.85) brightness(1.04);
+  }
+
+  #freeze-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: none;
+    z-index: 2;
+  }
+
+  /* Grid Overlay */
+  #grid-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    display: none;
+  }
+  #grid-overlay.active { display: block; }
+  .grid-line-v1, .grid-line-v2, .grid-line-h1, .grid-line-h2 {
+    position: absolute;
+    background: rgba(255, 255, 255, 0.22);
+  }
+  .grid-line-v1 { left: 33.33%; top: 0; bottom: 0; width: 1px; }
+  .grid-line-v2 { left: 66.66%; top: 0; bottom: 0; width: 1px; }
+  .grid-line-h1 { top: 33.33%; left: 0; right: 0; height: 1px; }
+  .grid-line-h2 { top: 66.66%; left: 0; right: 0; height: 1px; }
+
+  /* Center Reticle & AI Lock */
+  #center-reticle {
+    position: absolute;
+    left: 50%;
+    top: 44%;
+    width: 54px;
+    height: 54px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 5;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  #center-reticle.visible { opacity: 1; }
+  #center-reticle::before, #center-reticle::after {
+    content: '';
+    position: absolute;
+    background: rgba(245, 158, 11, 0.75);
+  }
+  #center-reticle.ai-locked::before, #center-reticle.ai-locked::after {
+    background: var(--ai);
+    box-shadow: 0 0 8px var(--ai);
+  }
+  #center-reticle::before { left: 50%; top: 10px; bottom: 10px; width: 1.5px; transform: translateX(-50%); }
+  #center-reticle::after { top: 50%; left: 10px; right: 10px; height: 1.5px; transform: translateY(-50%); }
+  .reticle-ring {
+    position: absolute;
+    inset: 0;
+    border: 1.5px solid rgba(245, 158, 11, 0.65);
+    border-radius: 50%;
+  }
+  #center-reticle.ai-locked .reticle-ring {
+    border-color: var(--ai);
+    box-shadow: 0 0 12px var(--ai-glow);
+  }
+
+  /* Tap Focus Square */
+  #focus-box {
+    position: absolute;
+    width: 68px;
+    height: 68px;
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: 0 0 14px var(--accent-glow);
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 7;
+    transition: transform 0.22s ease, opacity 0.25s ease;
+  }
+  #focus-box.active {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  /* Top Bar */
+  #top-bar {
     position: fixed;
-    top: env(safe-area-inset-top, 12px);
+    top: max(12px, env(safe-area-inset-top));
     left: 12px;
     right: 12px;
-    padding-top: 8px;
+    z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
-    z-index: 20;
-  }
-  .tool-btn {
-    height: 40px;
-    min-width: 40px;
-    padding: 0 11px;
-    border-radius: 20px;
-    background: var(--panel);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid var(--border);
-    color: var(--text);
-    font-size: 13px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    cursor: pointer;
-    transition: all 0.18s ease;
-  }
-  .tool-btn.active {
-    background: rgba(245, 158, 11, 0.25);
-    border-color: var(--accent);
-    color: var(--accent);
-    box-shadow: 0 0 14px var(--accent-glow);
   }
 
-  /* Индикатор записи видео */
-  #rec-badge {
+  .top-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 5px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+  }
+
+  .icon-btn {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 9px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    cursor: pointer;
+    transition: background 0.18s, color 0.18s, transform 0.12s;
+  }
+  .icon-btn:active { transform: scale(0.92); }
+  .icon-btn.active {
+    background: var(--accent);
+    color: #000;
+  }
+  .icon-btn.ai-active {
+    background: var(--ai);
+    color: #000;
+    box-shadow: 0 0 12px var(--ai-glow);
+  }
+
+  #fps-badge {
+    font-size: 11px;
+    font-weight: 800;
+    color: #34d399;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    letter-spacing: 0.3px;
+  }
+
+  /* Recording Timer Pill */
+  #rec-pill {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 12px) + 56px);
+    top: calc(max(12px, env(safe-area-inset-top)) + 52px);
     left: 50%;
     transform: translateX(-50%);
+    z-index: 22;
     background: rgba(239, 68, 68, 0.9);
     color: #fff;
     padding: 5px 14px;
-    border-radius: 20px;
+    border-radius: 999px;
     font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
+    font-weight: 800;
     display: none;
     align-items: center;
     gap: 8px;
-    z-index: 20;
-    box-shadow: 0 4px 16px rgba(239, 68, 68, 0.4);
+    box-shadow: 0 4px 18px rgba(239, 68, 68, 0.45);
   }
-  #rec-badge.active { display: flex; }
+  #rec-pill.active { display: flex; }
   .rec-dot {
-    width: 8px; height: 8px;
-    background: #fff;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
+    background: #fff;
     animation: pulse 1s infinite;
   }
-  @keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.25; }
-  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 
-  /* Мини-карта прицела (от 20x) */
+  /* Minimap (appears from 3.0x) */
   #minimap-box {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 12px) + 58px);
+    top: calc(max(12px, env(safe-area-inset-top)) + 54px);
     right: 14px;
-    width: 112px;
-    height: 148px;
+    width: 106px;
+    height: 142px;
     border-radius: 14px;
     overflow: hidden;
-    background: #0b0d12;
+    background: #0a0c10;
     border: 1.5px solid rgba(255, 255, 255, 0.28);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
     z-index: 18;
     opacity: 0;
+    transform: scale(0.85) translateY(-8px);
     pointer-events: none;
-    transform: scale(0.9);
     transition: opacity 0.25s ease, transform 0.25s ease;
   }
   #minimap-box.visible {
     opacity: 1;
+    transform: scale(1) translateY(0);
     pointer-events: auto;
-    transform: scale(1);
   }
-  #minimap-canvas {
+  #minimap-video {
     width: 100%;
     height: 100%;
-    display: block;
+    object-fit: cover;
+    opacity: 0.85;
   }
-  #minimap-label {
+  #minimap-rect {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 36px;
+    height: 48px;
+    border: 2px solid var(--accent);
+    background: rgba(245, 158, 11, 0.14);
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.42);
+    pointer-events: none;
+  }
+  #minimap-tag {
     position: absolute;
     bottom: 4px;
-    left: 6px;
-    font-size: 10px;
-    font-weight: 700;
-    color: rgba(255,255,255,0.85);
-    background: rgba(0,0,0,0.55);
-    padding: 1px 5px;
-    border-radius: 6px;
+    left: 5px;
+    font-size: 9px;
+    font-weight: 800;
+    background: rgba(0,0,0,0.68);
+    padding: 2px 5px;
+    border-radius: 5px;
+    color: var(--accent);
   }
 
-  /* Вспышка при фото */
-  #flash-fx {
+  /* Manual Focus Side Slider */
+  #mf-panel {
     position: fixed;
-    inset: 0;
-    background: #fff;
-    opacity: 0;
-    pointer-events: none;
-    z-index: 50;
-    transition: opacity 0.15s ease;
+    left: 12px;
+    top: 42%;
+    transform: translateY(-50%);
+    z-index: 19;
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 12px 7px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  #mf-panel.visible { display: flex; }
+  #mf-panel span { font-size: 10px; font-weight: 800; color: var(--accent); }
+  #mf-slider {
+    writing-mode: vertical-lr;
+    direction: rtl;
+    width: 22px;
+    height: 130px;
+    accent-color: var(--accent);
   }
 
-  /* Нижний блок управления */
-  .bottom-controls {
+  /* Bottom Controls & Vivo Semi-Circle Wheel */
+  #bottom-controls {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    padding-bottom: calc(env(safe-area-inset-bottom, 14px) + 10px);
-    background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.65) 65%, rgba(0,0,0,0) 100%);
+    z-index: 20;
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    background: linear-gradient(to top, rgba(0,0,0,0.92) 45%, rgba(0,0,0,0.55) 80%, transparent 100%);
     display: flex;
     flex-direction: column;
     align-items: center;
-    z-index: 20;
   }
 
-  /* Крупный индикатор текущего зума */
-  .zoom-readout {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
-  }
-  #zoom-value-badge {
-    background: rgba(245, 158, 11, 0.18);
-    border: 1px solid var(--accent);
-    color: var(--accent);
-    font-size: 16px;
-    font-weight: 800;
-    padding: 4px 14px;
-    border-radius: 20px;
-    letter-spacing: 0.4px;
-    box-shadow: 0 0 16px var(--accent-glow);
-  }
-  #eis-status-pill {
-    font-size: 11px;
-    font-weight: 700;
-    padding: 4px 10px;
-    border-radius: 14px;
-    background: rgba(16, 185, 129, 0.2);
-    border: 1px solid rgba(16, 185, 129, 0.5);
-    color: #34d399;
-    display: none;
-  }
-  #eis-status-pill.active { display: inline-block; }
-
-  /* Быстрые пресеты зума */
-  .presets-row {
+  /* Quick Zoom Presets */
+  #presets-row {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     margin-bottom: 6px;
-    padding: 0 10px;
-    flex-wrap: wrap;
+    z-index: 25;
   }
   .preset-btn {
-    min-width: 44px;
-    height: 30px;
-    padding: 0 8px;
-    border-radius: 15px;
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 700;
+    min-width: 42px;
+    height: 28px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(20, 22, 28, 0.78);
+    color: rgba(255,255,255,0.82);
+    font-size: 11px;
+    font-weight: 800;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.18s ease;
   }
   .preset-btn.active {
     background: var(--accent);
     color: #000;
     border-color: var(--accent);
-    transform: scale(1.06);
+    transform: scale(1.08);
+    box-shadow: 0 0 12px var(--accent-glow);
   }
 
-  /* Увеличенное полукруглое колёсико Vivo */
-  #wheel-container {
-    width: 100%;
-    height: 118px;
+  /* Enlarged Vivo Arc Wheel Container */
+  #wheel-wrapper {
     position: relative;
+    width: 100%;
+    max-width: 520px;
+    height: 112px;
+    overflow: hidden;
     cursor: grab;
     touch-action: none;
   }
-  #wheel-container:active {
-    cursor: grabbing;
+  #wheel-wrapper:active { cursor: grabbing; }
+
+  #zoom-readout {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--accent);
+    text-shadow: 0 2px 10px rgba(0,0,0,0.85);
+    letter-spacing: 0.4px;
+    pointer-events: none;
+    z-index: 5;
   }
+
+  #wheel-needle {
+    position: absolute;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    height: 24px;
+    border-radius: 3px;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    pointer-events: none;
+    z-index: 5;
+  }
+
   #wheel-canvas {
     width: 100%;
     height: 100%;
     display: block;
   }
 
-  /* Переключатель Фото / Видео */
-  .mode-switch {
+  /* Mode Switcher (PHOTO / VIDEO 60FPS) */
+  #mode-row {
     display: flex;
     align-items: center;
     gap: 18px;
-    margin: 4px 0 12px;
+    margin-top: 2px;
+    margin-bottom: 12px;
   }
   .mode-tab {
-    font-size: 13px;
+    background: none;
+    border: none;
+    color: rgba(255,255,255,0.55);
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.8px;
-    color: var(--muted);
-    padding: 4px 10px;
-    border-radius: 12px;
     cursor: pointer;
-    transition: all 0.2s;
+    padding: 4px 8px;
+    transition: color 0.2s;
   }
   .mode-tab.active {
     color: var(--accent);
-    background: rgba(245, 158, 11, 0.14);
   }
 
-  /* Нижний ряд: превью, затвор, смена камеры */
-  .shutter-row {
+  /* Shutter Row */
+  #shutter-row {
     width: 100%;
     max-width: 360px;
     padding: 0 28px;
@@ -329,291 +436,373 @@
     align-items: center;
     justify-content: space-between;
   }
-  .side-circle-btn {
-    width: 48px;
-    height: 48px;
+
+  .side-action {
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.18);
     color: #fff;
-    font-size: 19px;
+    font-size: 18px;
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
     cursor: pointer;
+    overflow: hidden;
   }
-  #last-thumb {
+  .side-action:active { transform: scale(0.92); }
+  #thumb-preview img {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: none;
   }
+
   #shutter-btn {
     width: 74px;
     height: 74px;
     border-radius: 50%;
     border: 4px solid #fff;
     background: transparent;
-    padding: 5px;
+    padding: 4px;
+    cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    cursor: pointer;
-    transition: transform 0.12s ease;
+    transition: transform 0.14s;
   }
-  #shutter-btn:active {
-    transform: scale(0.92);
-  }
-  #shutter-inner {
+  #shutter-btn:active { transform: scale(0.92); }
+  #shutter-core {
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: #ffffff;
+    background: #fff;
     transition: all 0.2s ease;
   }
-  #shutter-btn.video-mode #shutter-inner {
-    background: var(--danger);
+  #shutter-btn.video-mode #shutter-core {
+    background: var(--rec);
   }
-  #shutter-btn.recording #shutter-inner {
+  #shutter-btn.recording #shutter-core {
     width: 28px;
     height: 28px;
-    border-radius: 8px;
-    background: var(--danger);
+    border-radius: 7px;
+    background: var(--rec);
   }
 
-  /* Модальное окно справки и стартовый экран разрешения */
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.86);
-    backdrop-filter: blur(10px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    z-index: 100;
-  }
-  .modal-backdrop.hidden { display: none; }
-  .modal-card {
-    width: 100%;
-    max-width: 380px;
-    background: #12151e;
-    border: 1px solid rgba(255,255,255,0.16);
-    border-radius: 24px;
-    padding: 22px;
-    color: #fff;
-  }
-  .modal-card h2 {
-    font-size: 19px;
-    margin-bottom: 12px;
-    color: var(--accent);
-  }
-  .modal-card p, .modal-card li {
-    font-size: 14px;
-    line-height: 1.5;
-    color: rgba(255,255,255,0.85);
-    margin-bottom: 8px;
-  }
-  .modal-card ul {
-    padding-left: 18px;
-    margin-bottom: 16px;
-  }
-  .primary-btn {
-    width: 100%;
-    height: 46px;
-    border-radius: 14px;
-    border: none;
-    background: var(--accent);
-    color: #000;
-    font-size: 15px;
-    font-weight: 800;
-    cursor: pointer;
-  }
-  #toast {
+  /* AI Processing Overlay & Before/After Modal */
+  #ai-toast {
     position: fixed;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: rgba(15, 17, 23, 0.9);
-    border: 1px solid var(--accent);
-    color: #fff;
-    padding: 10px 18px;
+    z-index: 40;
+    background: rgba(12, 16, 24, 0.9);
+    border: 1px solid var(--ai);
+    box-shadow: 0 0 28px var(--ai-glow);
+    padding: 14px 22px;
     border-radius: 16px;
+    display: none;
+    align-items: center;
+    gap: 10px;
     font-size: 14px;
-    font-weight: 700;
-    z-index: 90;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.2s;
+    font-weight: 800;
+    color: var(--ai);
   }
-  #toast.show { opacity: 1; }
+  #ai-toast.active { display: flex; }
+
+  #preview-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(0, 0, 0, 0.95);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+  }
+  #preview-modal.active { display: flex; }
+  #preview-img-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    flex: 1;
+    margin: 12px 0;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #080a0f;
+  }
+  #preview-result {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+  #compare-badge {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid var(--ai);
+    color: var(--ai);
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 10px;
+    border-radius: 999px;
+  }
+  .modal-actions {
+    width: 100%;
+    max-width: 460px;
+    display: flex;
+    gap: 10px;
+  }
+  .modal-btn {
+    flex: 1;
+    height: 46px;
+    border-radius: 12px;
+    border: none;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .btn-secondary { background: rgba(255,255,255,0.14); color: #fff; }
+  .btn-ai { background: rgba(56, 189, 248, 0.22); border: 1px solid var(--ai); color: var(--ai); }
+  .btn-primary { background: var(--accent); color: #000; }
+
+  /* Help Sheet */
+  #help-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(0,0,0,0.85);
+    backdrop-filter: blur(10px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+  }
+  #help-modal.active { display: flex; }
+  .help-card {
+    background: #12151e;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 20px;
+    max-width: 400px;
+    width: 100%;
+  }
+  .help-card h3 { font-size: 18px; margin-bottom: 12px; color: var(--accent); }
+  .help-card p { font-size: 13px; line-height: 1.48; color: rgba(255,255,255,0.86); margin-bottom: 9px; }
 </style>
 </head>
 <body>
 
-<div id="viewfinder-wrap">
-  <video id="video-src" playsinline autoplay muted></video>
-  <canvas id="main-canvas"></canvas>
-</div>
+<div id="viewport">
+  <video id="video-layer" autoplay playsinline muted></video>
+  <canvas id="freeze-canvas"></canvas>
 
-<div id="grid-overlay">
-  <div class="grid-line-v1"></div>
-  <div class="grid-line-v2"></div>
-  <div class="grid-line-h1"></div>
-  <div class="grid-line-h2"></div>
-  <div class="crosshair-center"></div>
-</div>
-
-<!-- Верхняя панель -->
-<div class="top-bar">
-  <button class="tool-btn" id="btn-flash" title="Фонарик">🔦</button>
-  <button class="tool-btn active" id="btn-eis" title="Электронная стабилизация">〰️ EIS</button>
-  <button class="tool-btn" id="btn-freeze" title="Стоп-кадр">⏸️</button>
-  <button class="tool-btn" id="btn-sharp" title="Чёткость текста">Aa</button>
-  <button class="tool-btn" id="btn-grid" title="Сетка прицела">⊞</button>
-  <button class="tool-btn" id="btn-help" title="Подсказка">?</button>
-</div>
-
-<div id="rec-badge"><span class="rec-dot"></span><span id="rec-timer">00:00 • 60 FPS</span></div>
-
-<!-- Мини-карта прицела (появляется от 20x) -->
-<div id="minimap-box">
-  <canvas id="minimap-canvas"></canvas>
-  <div id="minimap-label">ПРИЦЕЛ 1x</div>
-</div>
-
-<div id="flash-fx"></div>
-<div id="toast">Сохранено</div>
-
-<!-- Нижний блок -->
-<div class="bottom-controls">
-  <div class="zoom-readout">
-    <div id="zoom-value-badge">1.0x</div>
-    <div id="eis-status-pill" class="active">EIS СТАБИЛИЗАЦИЯ</div>
+  <div id="grid-overlay">
+    <div class="grid-line-v1"></div>
+    <div class="grid-line-v2"></div>
+    <div class="grid-line-h1"></div>
+    <div class="grid-line-h2"></div>
   </div>
 
-  <div class="presets-row" id="presets-row">
+  <div id="center-reticle"><div class="reticle-ring"></div></div>
+  <div id="focus-box"></div>
+</div>
+
+<!-- Top Controls -->
+<div id="top-bar">
+  <div class="top-group">
+    <button class="icon-btn" id="btn-flash" title="Фонарик">🔦</button>
+    <button class="icon-btn ai-active" id="btn-eis" title="Гибридная ИИ-стабилизация">〰️ AI-EIS</button>
+    <button class="icon-btn ai-active" id="btn-ai-photo" title="ИИ-улучшение фото">✨ AI</button>
+    <button class="icon-btn" id="btn-mf" title="Ручной фокус">MF</button>
+  </div>
+  <div class="top-group">
+    <span id="fps-badge">60 FPS</span>
+    <button class="icon-btn" id="btn-sharp" title="Чёткость текста">Aa</button>
+    <button class="icon-btn" id="btn-grid" title="Сетка">⊞</button>
+    <button class="icon-btn" id="btn-help" title="Подсказка">?</button>
+  </div>
+</div>
+
+<div id="rec-pill"><div class="rec-dot"></div><span id="rec-time">00:00</span></div>
+
+<!-- Minimap (from 3.0x) -->
+<div id="minimap-box">
+  <video id="minimap-video" autoplay playsinline muted></video>
+  <div id="minimap-rect"></div>
+  <div id="minimap-tag">ОБЗОР 1x</div>
+</div>
+
+<!-- Manual Focus Slider -->
+<div id="mf-panel">
+  <span>∞</span>
+  <input type="range" id="mf-slider" min="0" max="1" step="0.02" value="0.5">
+  <span>Макро</span>
+</div>
+
+<!-- Bottom Controls -->
+<div id="bottom-controls">
+  <div id="presets-row">
     <button class="preset-btn active" data-z="1">1x</button>
-    <button class="preset-btn" data-z="5">5x</button>
-    <button class="preset-btn" data-z="20">20x</button>
-    <button class="preset-btn" data-z="100">100x</button>
+    <button class="preset-btn" data-z="3">3x</button>
+    <button class="preset-btn" data-z="10">10x</button>
+    <button class="preset-btn" data-z="50">50x</button>
+    <button class="preset-btn" data-z="200">200x</button>
     <button class="preset-btn" data-z="500">500x</button>
     <button class="preset-btn" data-z="1000">1000x</button>
   </div>
 
-  <!-- Увеличенное колёсико Vivo -->
-  <div id="wheel-container">
+  <div id="wheel-wrapper">
+    <div id="zoom-readout">1.0x</div>
+    <div id="wheel-needle"></div>
     <canvas id="wheel-canvas"></canvas>
   </div>
 
-  <div class="mode-switch">
-    <div class="mode-tab active" id="tab-photo">ФОТО</div>
-    <div class="mode-tab" id="tab-video">ВИДЕО 60 FPS</div>
+  <div id="mode-row">
+    <button class="mode-tab active" data-mode="photo">ФОТО</button>
+    <button class="mode-tab" data-mode="video">ВИДЕО 60 FPS</button>
   </div>
 
-  <div class="shutter-row">
-    <div class="side-circle-btn" id="btn-gallery" title="Последний снимок">
-      <span id="thumb-placeholder">🖼️</span>
-      <img id="last-thumb" alt="Превью">
-    </div>
-    <button id="shutter-btn" aria-label="Снять">
-      <div id="shutter-inner"></div>
+  <div id="shutter-row">
+    <button class="side-action" id="thumb-preview" title="Последний снимок">
+      <span id="thumb-icon">🖼️</span>
+      <img id="thumb-img" alt="">
     </button>
-    <button class="side-circle-btn" id="btn-switch-cam" title="Переключить камеру">🔄</button>
+
+    <button id="shutter-btn"><div id="shutter-core"></div></button>
+
+    <button class="side-action" id="btn-freeze" title="Стоп-кадр">⏸️</button>
   </div>
 </div>
 
-<!-- Справка -->
-<div class="modal-backdrop hidden" id="help-modal">
-  <div class="modal-card">
-    <h2>Управление камерой</h2>
-    <ul>
-      <li><b>Колёсико зума:</b> плавно крутите шкалу до <b>1000x</b> или нажимайте быстрые кнопки сверху.</li>
-      <li><b>Мини-карта (с 20x):</b> помогает не потерять объект. Водите пальцем по экрану, чтобы двигать прицел.</li>
-      <li><b>〰️ EIS:</b> трёхуровневая электронная стабилизация гасит дрожь рук по гироскопу.</li>
-      <li><b>⏸️ Стоп-кадр и Aa:</b> замораживают картинку и усиливают контраст для чтения мелкого шрифта.</li>
-    </ul>
-    <button class="primary-btn" id="close-help">Понятно</button>
+<div id="ai-toast">✨ ИИ-реконструкция деталей...</div>
+
+<!-- Preview Modal with Before/After -->
+<div id="preview-modal">
+  <div style="font-weight:800;font-size:15px;color:#fff;">Результат съёмки</div>
+  <div id="preview-img-wrap">
+    <img id="preview-result" alt="">
+    <div id="compare-badge">✨ ПОСЛЕ ИИ</div>
+  </div>
+  <div class="modal-actions">
+    <button class="modal-btn btn-secondary" id="btn-close-modal">Закрыть</button>
+    <button class="modal-btn btn-ai" id="btn-hold-compare">👁️ До / После</button>
+    <button class="modal-btn btn-primary" id="btn-save-photo">Сохранить</button>
   </div>
 </div>
+
+<!-- Help Modal -->
+<div id="help-modal">
+  <div class="help-card">
+    <h3>УльтраЗум 1000x</h3>
+    <p><b>• Плавное колесо зума:</b> Крутите нижнюю дугу большим пальцем — увеличенный ход шкалы позволяет точно ловить любую кратность от 1x до 1000x без резких скачков.</p>
+    <p><b>• Мини-карта прицела (от 3x):</b> Появляется в правом углу начиная с 3.0x. Водите пальцем по экрану, чтобы смещать область прицела.</p>
+    <p><b>• Тап-фокус и MF:</b> Нажмите в любую точку экрана для фокусировки или откройте ручной ползунок MF слева.</p>
+    <p><b>• ✨ AI и 〰️ AI-EIS:</b> Удерживают цель от тряски рук и улучшают чёткость мелкого текста на большом зуме.</p>
+    <button class="modal-btn btn-primary" style="width:100%;margin-top:8px;" id="btn-close-help">Понятно</button>
+  </div>
+</div>
+
+<canvas id="work-canvas" style="display:none;"></canvas>
+<canvas id="flow-canvas" width="64" height="64" style="display:none;"></canvas>
 
 <script>
-(function() {
-  const video = document.getElementById('video-src');
-  const canvas = document.getElementById('main-canvas');
-  const ctx = canvas.getContext('2d', { alpha: false });
-  const miniBox = document.getElementById('minimap-box');
-  const miniCanvas = document.getElementById('minimap-canvas');
-  const miniCtx = miniCanvas.getContext('2d');
+(() => {
+  const video = document.getElementById('video-layer');
+  const miniVideo = document.getElementById('minimap-video');
+  const minimapBox = document.getElementById('minimap-box');
+  const minimapRect = document.getElementById('minimap-rect');
+  const freezeCanvas = document.getElementById('freeze-canvas');
+  const workCanvas = document.getElementById('work-canvas');
+  const flowCanvas = document.getElementById('flow-canvas');
+  const flowCtx = flowCanvas.getContext('2d', { willReadFrequently: true });
+
+  const wheelWrapper = document.getElementById('wheel-wrapper');
   const wheelCanvas = document.getElementById('wheel-canvas');
   const wCtx = wheelCanvas.getContext('2d');
-  const zoomBadge = document.getElementById('zoom-value-badge');
-  const eisPill = document.getElementById('eis-status-pill');
+  const zoomReadout = document.getElementById('zoom-readout');
+  const centerReticle = document.getElementById('center-reticle');
+  const focusBox = document.getElementById('focus-box');
 
+  // State
   let stream = null;
   let videoTrack = null;
-  let facingMode = 'environment';
-  let hwZoomMin = 1, hwZoomMax = 1, hasHwZoom = false;
+  let hwZoomCap = null;
 
-  // Параметры зума (1.0 .. 1000.0)
-  // Используем нормализованную позицию шкалы t in [0 .. 1] с большим ходом для плавности на 100x-1000x
-  let wheelPos = 0; // 0 -> 1x, 1 -> 1000x
-  let targetWheelPos = 0;
-  let wheelVelocity = 0;
   let currentZoom = 1.0;
+  let targetZoom = 1.0;
+  let wheelPos = 0.0; // Normalized 0..1 along long track
+  let wheelVel = 0.0;
+  let isDraggingWheel = false;
+  let lastWheelX = 0;
 
-  // Сдвиг прицела при зуме (в долях от -0.5 до 0.5)
   let panX = 0, panY = 0;
+  let isPanning = false;
+  let lastPanX = 0, lastPanY = 0;
 
-  // Электронная стабилизация (EIS)
   let eisEnabled = true;
-  let gyroVelX = 0, gyroVelY = 0;
-  let stabOffsetX = 0, stabOffsetY = 0;
-
-  // Инструменты
-  let torchOn = false;
+  let aiPhotoEnabled = true;
+  let flashOn = false;
   let isFrozen = false;
-  let frozenFrame = null;
-  let sharpMode = false;
-  let gridMode = false;
-  let captureMode = 'photo'; // 'photo' | 'video'
-
-  // Запись видео
+  let mode = 'photo';
+  let isRecording = false;
   let mediaRecorder = null;
   let recordedChunks = [];
-  let isRecording = false;
-  let recStartTime = 0;
-  let recTimerInterval = null;
-  let lastSavedUrl = null;
+  let recTimer = null;
+  let recSeconds = 0;
 
-  // Преобразование позиции шкалы [0..1] <-> кратность зума [1..1000]
-  // Специальная кривая: плавный старт 1-20x и растянутая, точная зона 100x-1000x
-  function posToZoom(t) {
-    t = Math.max(0, Math.min(1, t));
-    // Кусочно-гладкая кривая: 0..0.35 -> 1..20x, 0.35..0.60 -> 20..100x, 0.60..1.0 -> 100..1000x (40% всей шкалы отдано под 100x-1000x!)
-    if (t <= 0.35) {
-      const p = t / 0.35;
-      return 1 * Math.pow(20, p);
-    } else if (t <= 0.60) {
-      const p = (t - 0.35) / 0.25;
-      return 20 * Math.pow(5, p);
-    } else {
-      const p = (t - 0.60) / 0.40;
-      return 100 + 900 * Math.pow(p, 1.35);
+  // Sensor + Optical Flow EIS offsets
+  let gyroX = 0, gyroY = 0;
+  let lastBeta = null, lastGamma = null;
+  let flowX = 0, flowY = 0;
+  let prevFrame = null;
+
+  let rawDataUrl = '';
+  let aiDataUrl = '';
+  let showingRaw = false;
+
+  // Piecewise smooth curve: maps wheelPos (0..1) -> Zoom (1..1000)
+  // Designed so zoom increases very gently and predictably per millimeter of swipe!
+  const STOPS = [
+    { p: 0.00, z: 1.0 },
+    { p: 0.16, z: 3.0 },
+    { p: 0.32, z: 10.0 },
+    { p: 0.50, z: 50.0 },
+    { p: 0.68, z: 200.0 },
+    { p: 0.84, z: 500.0 },
+    { p: 1.00, z: 1000.0 }
+  ];
+
+  function posToZoom(p) {
+    p = Math.max(0, Math.min(1, p));
+    for (let i = 0; i < STOPS.length - 1; i++) {
+      const a = STOPS[i], b = STOPS[i + 1];
+      if (p >= a.p && p <= b.p) {
+        const t = (p - a.p) / (b.p - a.p);
+        // Smooth exponential interpolation inside each segment
+        return a.z * Math.pow(b.z / a.z, t);
+      }
     }
+    return 1000;
   }
 
   function zoomToPos(z) {
     z = Math.max(1, Math.min(1000, z));
-    if (z <= 20) {
-      return 0.35 * (Math.log(z) / Math.log(20));
-    } else if (z <= 100) {
-      return 0.35 + 0.25 * (Math.log(z / 20) / Math.log(5));
-    } else {
-      const p = Math.pow((z - 100) / 900, 1 / 1.35);
-      return 0.60 + 0.40 * p;
+    for (let i = 0; i < STOPS.length - 1; i++) {
+      const a = STOPS[i], b = STOPS[i + 1];
+      if (z >= a.z && z <= b.z) {
+        const t = Math.log(z / a.z) / Math.log(b.z / a.z);
+        return a.p + t * (b.p - a.p);
+      }
     }
+    return 0;
   }
 
   function formatZoom(z) {
@@ -622,575 +811,624 @@
     return Math.round(z) + 'x';
   }
 
-  function showToast(msg) {
-    const el = document.getElementById('toast');
-    el.textContent = msg;
-    el.classList.add('show');
-    clearTimeout(el._t);
-    el._t = setTimeout(() => el.classList.remove('show'), 1800);
-  }
-
-  // Гироскоп для трёхконтурной электронной стабилизации EIS
-  window.addEventListener('devicemotion', (e) => {
-    if (!eisEnabled || !e.rotationRate) return;
-    const rx = e.rotationRate.beta || 0;  // наклон вверх/вниз
-    const ry = e.rotationRate.alpha || 0; // поворот влево/вправо
-    // Фильтр высоких частот для выделения именно дрожи рук
-    gyroVelX = gyroVelX * 0.65 + ry * 0.35;
-    gyroVelY = gyroVelY * 0.65 + rx * 0.35;
-  }, { passive: true });
-
-  // Запуск камеры
-  async function startCamera() {
-    if (stream) {
-      stream.getTracks().forEach(t => t.stop());
-    }
+  // Camera Initialization (60 FPS target + Continuous AF)
+  async function initCamera() {
     try {
-      const constraints = {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
-          facingMode: { ideal: facingMode },
+          facingMode: { ideal: 'environment' },
           width: { ideal: 1920 },
           height: { ideal: 1080 },
-          frameRate: { ideal: 60, max: 60 }
+          frameRate: { min: 30, ideal: 60, max: 120 }
         }
-      };
-      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      });
       video.srcObject = stream;
-      await video.play();
-
+      miniVideo.srcObject = stream;
       videoTrack = stream.getVideoTracks()[0];
+
+      const settings = videoTrack.getSettings ? videoTrack.getSettings() : {};
       const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+
+      const fps = settings.frameRate ? Math.round(settings.frameRate) : 60;
+      document.getElementById('fps-badge').textContent = fps + ' FPS';
+
       if (caps.zoom) {
-        hasHwZoom = true;
-        hwZoomMin = caps.zoom.min || 1;
-        hwZoomMax = caps.zoom.max || 1;
-      } else {
-        hasHwZoom = false;
+        hwZoomCap = { min: caps.zoom.min || 1, max: caps.zoom.max || 1 };
       }
-      applyHardwareStabilization();
-    } catch (err) {
-      showToast('Разрешите доступ к камере в настройках');
-    }
-  }
 
-  async function applyHardwareStabilization() {
-    if (!videoTrack || !videoTrack.applyConstraints) return;
-    try {
-      const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
-      const adv = {};
+      // Apply continuous autofocus & stabilization if supported
+      const adv = [];
+      if (caps.focusMode && caps.focusMode.includes('continuous')) {
+        adv.push({ focusMode: 'continuous' });
+      }
       if (caps.videoStabilizationMode) {
-        adv.videoStabilizationMode = eisEnabled ? 'standard' : 'off';
+        adv.push({ videoStabilizationMode: true });
       }
-      if (Object.keys(adv).length > 0) {
-        await videoTrack.applyConstraints({ advanced: [adv] });
+      if (adv.length) {
+        videoTrack.applyConstraints({ advanced: adv }).catch(() => {});
       }
-    } catch (_) {}
-  }
-
-  let lastAppliedHwZoom = 1;
-  function syncHardwareZoom(z) {
-    if (!hasHwZoom || !videoTrack) return;
-    const desiredHw = Math.max(hwZoomMin, Math.min(hwZoomMax, z));
-    if (Math.abs(desiredHw - lastAppliedHwZoom) > 0.08) {
-      lastAppliedHwZoom = desiredHw;
-      videoTrack.applyConstraints({ advanced: [{ zoom: desiredHw }] }).catch(() => {});
+    } catch (err) {
+      document.getElementById('fps-badge').textContent = 'НЕТ КАМЕРЫ';
     }
   }
 
-  // Отрисовка увеличенного полукруглого колёсика Vivo
-  let lastTickIndex = -1;
+  // Apply Zoom & GPU Transform
+  let lastHwApply = 0;
+  function applyZoomAndTransform() {
+    // Hardware optical/sensor zoom up to its max capability
+    let hwFactor = 1;
+    if (hwZoomCap && hwZoomCap.max > 1) {
+      hwFactor = Math.min(currentZoom, hwZoomCap.max);
+      const now = performance.now();
+      if (now - lastHwApply > 65) {
+        lastHwApply = now;
+        videoTrack.applyConstraints({ advanced: [{ zoom: hwFactor }] }).catch(() => {});
+      }
+    }
+
+    const digitalScale = currentZoom / hwFactor;
+    const eisCrop = eisEnabled && currentZoom > 1.2 ? 1.14 : 1.0;
+    const totalScale = digitalScale * eisCrop;
+
+    // Clamp pan within bounds
+    const maxPan = Math.max(0, (totalScale - 1) * 45);
+    panX = Math.max(-maxPan, Math.min(maxPan, panX));
+    panY = Math.max(-maxPan, Math.min(maxPan, panY));
+
+    const stabX = eisEnabled ? (gyroX + flowX) : 0;
+    const stabY = eisEnabled ? (gyroY + flowY) : 0;
+
+    video.style.transform = `translate3d(${panX + stabX}%, ${panY + stabY}%, 0) scale3d(${totalScale}, ${totalScale}, 1)`;
+
+    // Update UI
+    zoomReadout.textContent = formatZoom(currentZoom);
+
+    // Minimap appears from 3.0x
+    if (currentZoom >= 3.0) {
+      minimapBox.classList.add('visible');
+      centerReticle.classList.add('visible');
+      const boxSize = Math.max(8, Math.min(54, 100 / Math.sqrt(currentZoom)));
+      minimapRect.style.width = boxSize + 'px';
+      minimapRect.style.height = (boxSize * 1.33) + 'px';
+      const normX = maxPan > 0 ? (-panX / maxPan) * 32 : 0;
+      const normY = maxPan > 0 ? (-panY / maxPan) * 42 : 0;
+      minimapRect.style.transform = `translate(calc(-50% + ${normX}px), calc(-50% + ${normY}px))`;
+    } else {
+      minimapBox.classList.remove('visible');
+      centerReticle.classList.remove('visible');
+      panX = 0; panY = 0;
+    }
+
+    // Highlight nearest preset
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      const pz = parseFloat(btn.dataset.z);
+      const ratio = currentZoom / pz;
+      btn.classList.toggle('active', ratio > 0.85 && ratio < 1.18);
+    });
+  }
+
+  // Draw Enlarged Vivo Semi-Circle Wheel with Long Travel (1600px virtual arc)
   function drawWheel() {
     const dpr = window.devicePixelRatio || 1;
-    const rect = wheelCanvas.getBoundingClientRect();
+    const rect = wheelWrapper.getBoundingClientRect();
     if (wheelCanvas.width !== rect.width * dpr || wheelCanvas.height !== rect.height * dpr) {
       wheelCanvas.width = rect.width * dpr;
       wheelCanvas.height = rect.height * dpr;
     }
     wCtx.save();
     wCtx.scale(dpr, dpr);
-    const W = rect.width;
-    const H = rect.height;
-    wCtx.clearRect(0, 0, W, H);
+    wCtx.clearRect(0, 0, rect.width, rect.height);
 
-    // Большой радиус дуги для комфортного крупного колёсика
-    const R = Math.max(W * 0.72, 270);
-    const cx = W / 2;
-    const cy = R + 24;
+    const cx = rect.width / 2;
+    const radius = 380; // Large gentle arc
+    const cy = radius + 34;
 
-    // Полупрозрачный сектор подложки колеса
+    // Arc background
     wCtx.beginPath();
-    wCtx.arc(cx, cy, R, Math.PI * 1.15, Math.PI * 1.85);
-    wCtx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    wCtx.lineWidth = 34;
+    wCtx.arc(cx, cy, radius, Math.PI * 1.25, Math.PI * 1.75);
+    wCtx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    wCtx.lineWidth = 2;
     wCtx.stroke();
 
-    // Тонкая верхняя кромка дуги
-    wCtx.beginPath();
-    wCtx.arc(cx, cy, R + 17, Math.PI * 1.18, Math.PI * 1.82);
-    wCtx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
-    wCtx.lineWidth = 1.5;
-    wCtx.stroke();
-
-    // Увеличенный зазор между делениями (180 делений на весь ход 0..1)
-    const totalTicks = 180;
-    const radPerTick = 0.022; // увеличенный угловой зазор между рисками
-    const currentTickFloat = wheelPos * totalTicks;
-
-    const tickInt = Math.round(currentTickFloat);
-    if (tickInt !== lastTickIndex) {
-      lastTickIndex = tickInt;
-      if (navigator.vibrate) {
-        navigator.vibrate(tickInt % 10 === 0 ? 12 : 4);
-      }
-    }
+    // Total virtual track = 1800px so user gets generous, accurate finger travel!
+    const totalTrackPx = 1800;
+    const totalTicks = 150; // 12px spacing between ticks -> wide clear gap!
+    const currentPx = wheelPos * totalTrackPx;
 
     for (let i = 0; i <= totalTicks; i++) {
-      const diff = i - currentTickFloat;
-      const angle = -Math.PI / 2 + diff * radPerTick;
-      if (angle < -Math.PI * 0.84 || angle > -Math.PI * 0.16) continue;
+      const tickPos = i / totalTicks;
+      const tickPx = tickPos * totalTrackPx;
+      const dx = tickPx - currentPx;
 
-      const isMajor = (i % 10 === 0);
-      const isMid = (i % 5 === 0);
-      const innerR = R - (isMajor ? 10 : isMid ? 6 : 3);
-      const outerR = R + (isMajor ? 12 : isMid ? 8 : 5);
+      if (Math.abs(dx) > rect.width * 0.65) continue;
 
-      const x1 = cx + Math.cos(angle) * innerR;
-      const y1 = cy + Math.sin(angle) * innerR;
-      const x2 = cx + Math.cos(angle) * outerR;
-      const y2 = cy + Math.sin(angle) * outerR;
+      const angle = -Math.PI / 2 + (dx / radius);
+      const x1 = cx + Math.cos(angle) * radius;
+      const y1 = cy + Math.sin(angle) * radius;
 
-      const distFade = Math.max(0, 1 - Math.abs(diff) / 28);
+      const isMajor = i % 10 === 0;
+      const isMid = i % 5 === 0;
+      const tickLen = isMajor ? 16 : (isMid ? 11 : 7);
+
+      const x2 = cx + Math.cos(angle) * (radius - tickLen);
+      const y2 = cy + Math.sin(angle) * (radius - tickLen);
+
+      const distFade = Math.max(0.15, 1 - Math.abs(dx) / (rect.width * 0.55));
       wCtx.beginPath();
       wCtx.moveTo(x1, y1);
       wCtx.lineTo(x2, y2);
       wCtx.strokeStyle = isMajor
-        ? `rgba(255, 255, 255, ${0.95 * distFade})`
-        : `rgba(255, 255, 255, ${0.42 * distFade})`;
-      wCtx.lineWidth = isMajor ? 2.4 : 1.3;
+        ? `rgba(245, 158, 11, ${distFade})`
+        : `rgba(255, 255, 255, ${distFade * 0.65})`;
+      wCtx.lineWidth = isMajor ? 2.2 : 1.3;
       wCtx.stroke();
 
-      // Подписи ключевых значений вдоль дуги с широким зазором
-      if (i % 20 === 0) {
-        const labelZ = posToZoom(i / totalTicks);
-        const lx = cx + Math.cos(angle) * (R - 23);
-        const ly = cy + Math.sin(angle) * (R - 23);
+      if (isMajor) {
+        const zVal = posToZoom(tickPos);
+        const label = zVal < 10 ? zVal.toFixed(1) + 'x' : Math.round(zVal) + 'x';
+        const lx = cx + Math.cos(angle) * (radius - 28);
+        const ly = cy + Math.sin(angle) * (radius - 28);
         wCtx.save();
         wCtx.translate(lx, ly);
         wCtx.rotate(angle + Math.PI / 2);
-        wCtx.fillStyle = `rgba(255, 255, 255, ${0.85 * distFade})`;
+        wCtx.fillStyle = `rgba(255, 255, 255, ${distFade * 0.9})`;
         wCtx.font = '700 11px -apple-system, sans-serif';
         wCtx.textAlign = 'center';
-        wCtx.fillText(formatZoom(labelZ), 0, 0);
+        wCtx.fillText(label, 0, 0);
         wCtx.restore();
       }
     }
 
-    // Центральный золотой указатель Vivo
-    wCtx.beginPath();
-    wCtx.moveTo(cx, cy - R - 22);
-    wCtx.lineTo(cx, cy - R + 16);
-    wCtx.strokeStyle = '#f59e0b';
-    wCtx.lineWidth = 3.5;
-    wCtx.lineCap = 'round';
-    wCtx.stroke();
-
-    wCtx.beginPath();
-    wCtx.arc(cx, cy - R - 24, 4, 0, Math.PI * 2);
-    wCtx.fillStyle = '#f59e0b';
-    wCtx.fill();
-
     wCtx.restore();
   }
 
-  // Управление колёсиком пальцем / мышью с инерцией и замедлением на высоких кратностях
-  const wheelEl = document.getElementById('wheel-container');
-  let isDraggingWheel = false;
-  let lastWheelX = 0;
-
-  wheelEl.addEventListener('pointerdown', (e) => {
+  // Wheel Touch / Mouse Interaction (1800px drag length = high precision!)
+  let lastHapticStep = 0;
+  function onWheelStart(clientX) {
     isDraggingWheel = true;
-    lastWheelX = e.clientX;
-    wheelVelocity = 0;
-    wheelEl.setPointerCapture(e.pointerId);
-  });
+    lastWheelX = clientX;
+    wheelVel = 0;
+  }
 
-  wheelEl.addEventListener('pointermove', (e) => {
+  function onWheelMove(clientX) {
     if (!isDraggingWheel) return;
-    const dx = e.clientX - lastWheelX;
-    lastWheelX = e.clientX;
+    const dx = clientX - lastWheelX;
+    lastWheelX = clientX;
 
-    // Увеличенный ход пальца: чем выше зум, тем плавнее и точнее чувствительность
-    const sensitivity = currentZoom >= 100 ? 0.00055 : 0.00085;
-    const deltaPos = -dx * sensitivity;
-    targetWheelPos = Math.max(0, Math.min(1, targetWheelPos + deltaPos));
-    wheelPos = targetWheelPos;
-    wheelVelocity = deltaPos * 0.7;
-  });
+    // 1800px full scale -> smooth, controlled zoom without sudden jumps!
+    const deltaPos = -dx / 1800;
+    wheelPos = Math.max(0, Math.min(1, wheelPos + deltaPos));
+    wheelVel = deltaPos * 0.65;
+    targetZoom = posToZoom(wheelPos);
 
-  wheelEl.addEventListener('pointerup', (e) => {
+    const step = Math.floor(wheelPos * 150);
+    if (step !== lastHapticStep) {
+      lastHapticStep = step;
+      if (navigator.vibrate) navigator.vibrate(4);
+    }
+  }
+
+  function onWheelEnd() {
     isDraggingWheel = false;
-    try { wheelEl.releasePointerCapture(e.pointerId); } catch (_) {}
-  });
+  }
 
-  // Сдвиг прицела пальцем по видоискателю и пинч-зум двумя пальцами
-  const viewWrap = document.getElementById('viewfinder-wrap');
-  let isPanning = false;
-  let panStartX = 0, panStartY = 0;
-  let pinchStartDist = 0, pinchStartPos = 0;
-
-  viewWrap.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2) {
-      isPanning = false;
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      pinchStartDist = Math.hypot(dx, dy);
-      pinchStartPos = targetWheelPos;
-    } else if (e.touches.length === 1 && currentZoom > 1.2) {
-      isPanning = true;
-      panStartX = e.touches[0].clientX;
-      panStartY = e.touches[0].clientY;
-    }
+  wheelWrapper.addEventListener('touchstart', e => {
+    e.stopPropagation();
+    onWheelStart(e.touches[0].clientX);
   }, { passive: true });
-
-  viewWrap.addEventListener('touchmove', (e) => {
-    if (e.touches.length === 2 && pinchStartDist > 0) {
-      const dx = e.touches[0].clientX - e.touches[1].clientX;
-      const dy = e.touches[0].clientY - e.touches[1].clientY;
-      const dist = Math.hypot(dx, dy);
-      const ratio = (dist - pinchStartDist) / 420;
-      targetWheelPos = Math.max(0, Math.min(1, pinchStartPos + ratio));
-      wheelVelocity = 0;
-    } else if (e.touches.length === 1 && isPanning && currentZoom > 1.2) {
-      const dx = e.touches[0].clientX - panStartX;
-      const dy = e.touches[0].clientY - panStartY;
-      panStartX = e.touches[0].clientX;
-      panStartY = e.touches[0].clientY;
-      const maxPan = 0.48 * (1 - 1 / currentZoom);
-      panX = Math.max(-maxPan, Math.min(maxPan, panX - dx / (window.innerWidth * Math.min(currentZoom, 15))));
-      panY = Math.max(-maxPan, Math.min(maxPan, panY - dy / (window.innerHeight * Math.min(currentZoom, 15))));
-    }
+  wheelWrapper.addEventListener('touchmove', e => {
+    e.stopPropagation();
+    onWheelMove(e.touches[0].clientX);
   }, { passive: true });
+  wheelWrapper.addEventListener('touchend', onWheelEnd);
 
-  viewWrap.addEventListener('touchend', () => {
-    isPanning = false;
-    pinchStartDist = 0;
-  });
+  wheelWrapper.addEventListener('mousedown', e => onWheelStart(e.clientX));
+  window.addEventListener('mousemove', e => onWheelMove(e.clientX));
+  window.addEventListener('mouseup', onWheelEnd);
 
-  // Кнопки пресетов
+  // Quick Presets
   document.querySelectorAll('.preset-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const z = parseFloat(btn.dataset.z);
-      targetWheelPos = zoomToPos(z);
-      wheelVelocity = 0;
-      if (z === 1) { panX = 0; panY = 0; }
+      targetZoom = z;
+      wheelPos = zoomToPos(z);
+      wheelVel = 0;
+      if (navigator.vibrate) navigator.vibrate(10);
     });
   });
 
-  // Главный цикл рендера (60 FPS)
-  function renderLoop() {
-    // Инерция маховика с мягким торможением на больших кратностях
-    if (!isDraggingWheel && Math.abs(wheelVelocity) > 0.00005) {
-      targetWheelPos = Math.max(0, Math.min(1, targetWheelPos + wheelVelocity));
-      const friction = currentZoom > 100 ? 0.82 : 0.90;
-      wheelVelocity *= friction;
+  // Viewfinder Tap-to-Focus & Panning on Zoom >= 3x
+  const viewport = document.getElementById('viewport');
+  viewport.addEventListener('touchstart', e => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      isPanning = true;
+      lastPanX = t.clientX;
+      lastPanY = t.clientY;
+      triggerTapFocus(t.clientX, t.clientY);
     }
-    // Плавный демпфер подхода к целевому зуму
-    wheelPos += (targetWheelPos - wheelPos) * 0.28;
-    currentZoom = posToZoom(wheelPos);
+  }, { passive: true });
 
-    // Обновление UI
-    zoomBadge.textContent = formatZoom(currentZoom);
-    document.querySelectorAll('.preset-btn').forEach(b => {
-      const pz = parseFloat(b.dataset.z);
-      const isMatch = Math.abs(currentZoom - pz) / pz < 0.08;
-      b.classList.toggle('active', isMatch);
-    });
-
-    // Мини-карта появляется ровно с 20x и выше
-    if (currentZoom >= 20) {
-      miniBox.classList.add('visible');
-    } else {
-      miniBox.classList.remove('visible');
+  viewport.addEventListener('touchmove', e => {
+    if (isPanning && e.touches.length === 1 && currentZoom >= 3.0) {
+      const t = e.touches[0];
+      const dx = t.clientX - lastPanX;
+      const dy = t.clientY - lastPanY;
+      lastPanX = t.clientX;
+      lastPanY = t.clientY;
+      panX += dx * 0.14;
+      panY += dy * 0.14;
     }
+  }, { passive: true });
 
-    syncHardwareZoom(currentZoom);
-    drawWheel();
+  viewport.addEventListener('touchend', () => { isPanning = false; });
 
-    // Рендер видеопотока на главный Canvas
-    const W = window.innerWidth;
-    const H = window.innerHeight;
-    if (canvas.width !== W || canvas.height !== H) {
-      canvas.width = W;
-      canvas.height = H;
+  function triggerTapFocus(x, y) {
+    focusBox.style.left = x + 'px';
+    focusBox.style.top = y + 'px';
+    focusBox.classList.remove('active');
+    void focusBox.offsetWidth;
+    focusBox.classList.add('active');
+    setTimeout(() => focusBox.classList.remove('active'), 1100);
+
+    if (videoTrack && videoTrack.getCapabilities) {
+      const caps = videoTrack.getCapabilities();
+      const nx = Math.max(0, Math.min(1, x / window.innerWidth));
+      const ny = Math.max(0, Math.min(1, y / window.innerHeight));
+      const adv = [];
+      if (caps.pointsOfInterest) adv.push({ pointsOfInterest: [{ x: nx, y: ny }] });
+      if (caps.focusMode && caps.focusMode.includes('continuous')) adv.push({ focusMode: 'continuous' });
+      if (adv.length) videoTrack.applyConstraints({ advanced: adv }).catch(() => {});
     }
-
-    const sourceEl = (isFrozen && frozenFrame) ? frozenFrame : video;
-    const vw = sourceEl.videoWidth || sourceEl.width || 1280;
-    const vh = sourceEl.videoHeight || sourceEl.height || 720;
-
-    if (vw > 0 && vh > 0) {
-      // Вычисляем цифровой коэффициент поверх аппаратного зума
-      const effectiveHw = hasHwZoom ? Math.max(1, Math.min(hwZoomMax, currentZoom)) : 1;
-      const digitalZoom = Math.max(1, currentZoom / effectiveHw);
-
-      // Запасной кроп 12% для работы электронной стабилизации EIS
-      const eisCrop = eisEnabled ? 1.12 : 1.0;
-      const totalScale = digitalZoom * eisCrop;
-
-      // Обновляем стабилизационное смещение по гироскопу с возвратом к центру
-      if (eisEnabled && !isFrozen) {
-        stabOffsetX = stabOffsetX * 0.86 - gyroVelX * 0.00045;
-        stabOffsetY = stabOffsetY * 0.86 - gyroVelY * 0.00045;
-        stabOffsetX = Math.max(-0.055, Math.min(0.055, stabOffsetX));
-        stabOffsetY = Math.max(-0.055, Math.min(0.055, stabOffsetY));
-      } else {
-        stabOffsetX = 0;
-        stabOffsetY = 0;
-      }
-
-      // Соотношение сторон cover
-      const screenAspect = W / H;
-      const videoAspect = vw / vh;
-      let baseW = vw, baseH = vh;
-      if (videoAspect > screenAspect) {
-        baseW = vh * screenAspect;
-      } else {
-        baseH = vw / screenAspect;
-      }
-
-      const cropW = baseW / totalScale;
-      const cropH = baseH / totalScale;
-
-      const centerX = vw * (0.5 + panX + stabOffsetX);
-      const centerY = vh * (0.5 + panY + stabOffsetY);
-
-      const sx = Math.max(0, Math.min(vw - cropW, centerX - cropW / 2));
-      const sy = Math.max(0, Math.min(vh - cropH, centerY - cropH / 2));
-
-      ctx.save();
-      if (sharpMode) {
-        ctx.filter = 'contrast(1.38) saturate(1.12) brightness(1.04)';
-      } else {
-        ctx.filter = 'none';
-      }
-
-      if (facingMode === 'user') {
-        ctx.translate(W, 0);
-        ctx.scale(-1, 1);
-      }
-
-      ctx.drawImage(sourceEl, sx, sy, cropW, cropH, 0, 0, W, H);
-      ctx.restore();
-
-      // Отрисовка мини-карты прицела при зуме >= 20x
-      if (currentZoom >= 20) {
-        const mw = 112, mh = 148;
-        if (miniCanvas.width !== mw || miniCanvas.height !== mh) {
-          miniCanvas.width = mw;
-          miniCanvas.height = mh;
-        }
-        const mSrcX = (vw - baseW) / 2;
-        const mSrcY = (vh - baseH) / 2;
-        miniCtx.drawImage(sourceEl, mSrcX, mSrcY, baseW, baseH, 0, 0, mw, mh);
-
-        // Затемнение вокруг рамки прицела
-        miniCtx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-        miniCtx.fillRect(0, 0, mw, mh);
-
-        const boxW = Math.max(10, mw / Math.min(digitalZoom, 18));
-        const boxH = Math.max(14, mh / Math.min(digitalZoom, 18));
-        const bx = mw * (0.5 + panX) - boxW / 2;
-        const by = mh * (0.5 + panY) - boxH / 2;
-
-        miniCtx.clearRect(bx, by, boxW, boxH);
-        miniCtx.drawImage(
-          sourceEl,
-          mSrcX + baseW * (0.5 + panX) - (baseW / Math.min(digitalZoom, 18)) / 2,
-          mSrcY + baseH * (0.5 + panY) - (baseH / Math.min(digitalZoom, 18)) / 2,
-          baseW / Math.min(digitalZoom, 18),
-          baseH / Math.min(digitalZoom, 18),
-          bx, by, boxW, boxH
-        );
-        miniCtx.strokeStyle = '#f59e0b';
-        miniCtx.lineWidth = 2;
-        miniCtx.strokeRect(bx, by, boxW, boxH);
-      }
-    }
-
-    requestAnimationFrame(renderLoop);
   }
 
-  // Кнопки верхней панели
+  // Dual-Sensor + Optical Flow Hybrid EIS
+  window.addEventListener('deviceorientation', e => {
+    if (!eisEnabled || e.beta === null || e.gamma === null) return;
+    if (lastBeta !== null) {
+      const dBeta = Math.max(-3, Math.min(3, e.beta - lastBeta));
+      const dGamma = Math.max(-3, Math.min(3, e.gamma - lastGamma));
+      gyroX = Math.max(-6, Math.min(6, gyroX * 0.82 - dGamma * 0.95));
+      gyroY = Math.max(-6, Math.min(6, gyroY * 0.82 - dBeta * 0.95));
+    }
+    lastBeta = e.beta;
+    lastGamma = e.gamma;
+  });
+
+  window.addEventListener('devicemotion', e => {
+    if (!eisEnabled || !e.rotationRate) return;
+    const rx = e.rotationRate.beta || 0;
+    const ry = e.rotationRate.gamma || 0;
+    gyroX = Math.max(-6, Math.min(6, gyroX * 0.85 - rx * 0.035));
+    gyroY = Math.max(-6, Math.min(6, gyroY * 0.85 - ry * 0.035));
+  });
+
+  // Lightweight Optical Flow Target Lock (every 6th frame to preserve 60 FPS!)
+  let frameCounter = 0;
+  function updateOpticalFlow() {
+    if (!eisEnabled || currentZoom < 3.0 || video.readyState < 2 || isFrozen) {
+      centerReticle.classList.remove('ai-locked');
+      flowX *= 0.8; flowY *= 0.8;
+      return;
+    }
+    centerReticle.classList.add('ai-locked');
+    flowCtx.drawImage(video, 0, 0, 64, 64);
+    const data = flowCtx.getImageData(16, 16, 32, 32).data;
+    if (prevFrame) {
+      let bestDx = 0, bestDy = 0, bestDiff = Infinity;
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          let diff = 0;
+          for (let y = 2; y < 30; y += 2) {
+            for (let x = 2; x < 30; x += 2) {
+              const i1 = (y * 32 + x) * 4;
+              const i2 = ((y + dy) * 32 + (x + dx)) * 4;
+              diff += Math.abs(data[i1] - prevFrame[i2]);
+            }
+          }
+          if (diff < bestDiff) { bestDiff = diff; bestDx = dx; bestDy = dy; }
+        }
+      }
+      flowX = Math.max(-5, Math.min(5, flowX * 0.78 - bestDx * 0.55));
+      flowY = Math.max(-5, Math.min(5, flowY * 0.78 - bestDy * 0.55));
+    }
+    prevFrame = data;
+  }
+
+  // Main 60-120 FPS Animation Loop
+  function loop() {
+    if (!isDraggingWheel && Math.abs(wheelVel) > 0.00005) {
+      wheelPos = Math.max(0, Math.min(1, wheelPos + wheelVel));
+      // Stronger damping above 100x so wheel stops cleanly
+      wheelVel *= currentZoom > 100 ? 0.82 : 0.90;
+      targetZoom = posToZoom(wheelPos);
+    }
+
+    // Smooth zoom interpolation
+    currentZoom += (targetZoom - currentZoom) * 0.24;
+    if (Math.abs(targetZoom - currentZoom) < 0.01) currentZoom = targetZoom;
+
+    // Gentle decay of gyro drift
+    gyroX *= 0.92;
+    gyroY *= 0.92;
+
+    frameCounter++;
+    if (frameCounter % 6 === 0) updateOpticalFlow();
+
+    applyZoomAndTransform();
+    drawWheel();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // Top Bar Buttons
   document.getElementById('btn-eis').addEventListener('click', function() {
     eisEnabled = !eisEnabled;
-    this.classList.toggle('active', eisEnabled);
-    eisPill.classList.toggle('active', eisEnabled);
-    applyHardwareStabilization();
-    showToast(eisEnabled ? 'Стабилизация EIS включена' : 'Стабилизация EIS выключена');
+    this.classList.toggle('ai-active', eisEnabled);
+  });
+
+  document.getElementById('btn-ai-photo').addEventListener('click', function() {
+    aiPhotoEnabled = !aiPhotoEnabled;
+    this.classList.toggle('ai-active', aiPhotoEnabled);
   });
 
   document.getElementById('btn-flash').addEventListener('click', async function() {
     if (!videoTrack) return;
-    const caps = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
-    if (!caps.torch) {
-      showToast('Фонарик недоступен на этой камере');
-      return;
-    }
-    torchOn = !torchOn;
+    flashOn = !flashOn;
     try {
-      await videoTrack.applyConstraints({ advanced: [{ torch: torchOn }] });
-      this.classList.toggle('active', torchOn);
-    } catch (_) {
-      showToast('Не удалось включить фонарик');
+      await videoTrack.applyConstraints({ advanced: [{ torch: flashOn }] });
+      this.classList.toggle('active', flashOn);
+    } catch (e) {
+      flashOn = false;
     }
-  });
-
-  document.getElementById('btn-freeze').addEventListener('click', function() {
-    isFrozen = !isFrozen;
-    if (isFrozen && video.videoWidth > 0) {
-      const off = document.createElement('canvas');
-      off.width = video.videoWidth;
-      off.height = video.videoHeight;
-      off.getContext('2d').drawImage(video, 0, 0);
-      frozenFrame = off;
-      showToast('Стоп-кадр зафиксирован');
-    } else {
-      frozenFrame = null;
-      showToast('Живой эфир камеры');
-    }
-    this.classList.toggle('active', isFrozen);
   });
 
   document.getElementById('btn-sharp').addEventListener('click', function() {
-    sharpMode = !sharpMode;
-    this.classList.toggle('active', sharpMode);
-    showToast(sharpMode ? 'Фильтр чёткости включён' : 'Обычный цвет');
+    const active = video.classList.toggle('sharp-text');
+    this.classList.toggle('active', active);
   });
 
   document.getElementById('btn-grid').addEventListener('click', function() {
-    gridMode = !gridMode;
-    this.classList.toggle('active', gridMode);
-    document.getElementById('grid-overlay').classList.toggle('active', gridMode);
+    const active = document.getElementById('grid-overlay').classList.toggle('active');
+    this.classList.toggle('active', active);
   });
 
-  document.getElementById('btn-help').addEventListener('click', () => {
-    document.getElementById('help-modal').classList.remove('hidden');
-  });
-  document.getElementById('close-help').addEventListener('click', () => {
-    document.getElementById('help-modal').classList.add('hidden');
-  });
-
-  document.getElementById('btn-switch-cam').addEventListener('click', () => {
-    facingMode = (facingMode === 'environment') ? 'user' : 'environment';
-    torchOn = false;
-    document.getElementById('btn-flash').classList.remove('active');
-    panX = 0; panY = 0;
-    startCamera();
+  document.getElementById('btn-mf').addEventListener('click', function() {
+    const panel = document.getElementById('mf-panel');
+    const active = panel.classList.toggle('visible');
+    this.classList.toggle('active', active);
   });
 
-  // Переключение Фото / Видео
-  const tabPhoto = document.getElementById('tab-photo');
-  const tabVideo = document.getElementById('tab-video');
-  const shutterBtn = document.getElementById('shutter-btn');
-
-  tabPhoto.addEventListener('click', () => {
-    if (isRecording) return;
-    captureMode = 'photo';
-    tabPhoto.classList.add('active');
-    tabVideo.classList.remove('active');
-    shutterBtn.classList.remove('video-mode');
+  document.getElementById('mf-slider').addEventListener('input', function() {
+    if (!videoTrack || !videoTrack.getCapabilities) return;
+    const caps = videoTrack.getCapabilities();
+    if (caps.focusDistance) {
+      const min = caps.focusDistance.min || 0;
+      const max = caps.focusDistance.max || 1;
+      const val = min + parseFloat(this.value) * (max - min);
+      videoTrack.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: val }] }).catch(() => {});
+    }
   });
 
-  tabVideo.addEventListener('click', () => {
-    captureMode = 'video';
-    tabVideo.classList.add('active');
-    tabPhoto.classList.remove('active');
-    shutterBtn.classList.add('video-mode');
+  // Freeze Frame
+  document.getElementById('btn-freeze').addEventListener('click', function() {
+    isFrozen = !isFrozen;
+    this.classList.toggle('active', isFrozen);
+    if (isFrozen) {
+      renderCurrentFrameToCanvas(freezeCanvas, window.innerWidth, window.innerHeight);
+      freezeCanvas.style.display = 'block';
+    } else {
+      freezeCanvas.style.display = 'none';
+    }
   });
 
-  // Съёмка фото и запись видео 60 FPS
-  function saveBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    lastSavedUrl = url;
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+  // Mode Switch (PHOTO / VIDEO 60 FPS)
+  document.querySelectorAll('.mode-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      if (isRecording) return;
+      mode = tab.dataset.mode;
+      document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t === tab));
+      document.getElementById('shutter-btn').classList.toggle('video-mode', mode === 'video');
+    });
+  });
+
+  // Render exact zoomed crop to target canvas
+  function renderCurrentFrameToCanvas(canvas, outW, outH) {
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d');
+    const vw = video.videoWidth || 1280;
+    const vh = video.videoHeight || 720;
+
+    let hwFactor = (hwZoomCap && hwZoomCap.max > 1) ? Math.min(currentZoom, hwZoomCap.max) : 1;
+    const digitalScale = currentZoom / hwFactor;
+
+    const cropW = vw / digitalScale;
+    const cropH = vh / digitalScale;
+    const offsetX = (vw - cropW) / 2 - (panX / 100) * vw;
+    const offsetY = (vh - cropH) / 2 - (panY / 100) * vh;
+
+    ctx.drawImage(
+      video,
+      Math.max(0, Math.min(vw - cropW, offsetX)),
+      Math.max(0, Math.min(vh - cropH, offsetY)),
+      cropW, cropH,
+      0, 0, outW, outH
+    );
   }
 
-  shutterBtn.addEventListener('click', () => {
-    if (captureMode === 'photo') {
-      const flash = document.getElementById('flash-fx');
-      flash.style.opacity = '0.85';
-      setTimeout(() => { flash.style.opacity = '0'; }, 120);
+  // Local AI Photo Super-Resolution & Denoise Pipeline
+  function enhanceImageWithAI(sourceCanvas) {
+    const w = sourceCanvas.width;
+    const h = sourceCanvas.height;
+    const ctx = sourceCanvas.getContext('2d');
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const copy = new Uint8ClampedArray(d);
 
-      canvas.toBlob((blob) => {
-        if (!blob) return;
-        const name = `UltraZoom_${formatZoom(currentZoom)}_${Date.now()}.jpg`;
-        saveBlob(blob, name);
-        const thumb = document.getElementById('last-thumb');
-        thumb.src = lastSavedUrl;
-        thumb.style.display = 'block';
-        document.getElementById('thumb-placeholder').style.display = 'none';
-        showToast('Фото сохранено');
-      }, 'image/jpeg', 0.95);
-    } else {
-      if (!isRecording) {
-        try {
-          const canvasStream = canvas.captureStream(60);
-          const mime = MediaRecorder.isTypeSupported('video/mp4')
-            ? 'video/mp4'
-            : (MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm');
-          recordedChunks = [];
-          mediaRecorder = new MediaRecorder(canvasStream, { mimeType: mime, videoBitsPerSecond: 12000000 });
-          mediaRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-          };
-          mediaRecorder.onstop = () => {
-            const ext = mime.includes('mp4') ? 'mp4' : 'webm';
-            const blob = new Blob(recordedChunks, { type: mime });
-            saveBlob(blob, `UltraZoom_60FPS_${Date.now()}.${ext}`);
-            showToast('Видео 60 FPS сохранено');
-          };
-          mediaRecorder.start(200);
-          isRecording = true;
-          shutterBtn.classList.add('recording');
-          recStartTime = Date.now();
-          document.getElementById('rec-badge').classList.add('active');
-          recTimerInterval = setInterval(() => {
-            const sec = Math.floor((Date.now() - recStartTime) / 1000);
-            const m = String(Math.floor(sec / 60)).padStart(2, '0');
-            const s = String(sec % 60).padStart(2, '0');
-            document.getElementById('rec-timer').textContent = `${m}:${s} • 60 FPS`;
-          }, 500);
-        } catch (err) {
-          showToast('Ошибка запуска записи видео');
-        }
-      } else {
-        isRecording = false;
-        shutterBtn.classList.remove('recording');
-        document.getElementById('rec-badge').classList.remove('active');
-        clearInterval(recTimerInterval);
-        if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-          mediaRecorder.stop();
+    // Adaptive strength based on zoom level
+    const sharpAmount = currentZoom >= 50 ? 0.65 : (currentZoom >= 5 ? 0.45 : 0.25);
+
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const idx = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const center = copy[idx + c];
+          const top = copy[((y - 1) * w + x) * 4 + c];
+          const bottom = copy[((y + 1) * w + x) * 4 + c];
+          const left = copy[(y * w + (x - 1)) * 4 + c];
+          const right = copy[(y * w + (x + 1)) * 4 + c];
+
+          const avg = (top + bottom + left + right) * 0.25;
+          const diff = center - avg;
+
+          // Edge-preserving denoise + unsharp mask
+          let val;
+          if (Math.abs(diff) < 9) {
+            // Smooth sensor grain in flat areas
+            val = center * 0.45 + avg * 0.55;
+          } else {
+            // Enhance edges & fine text details
+            val = center + diff * sharpAmount;
+          }
+          // Subtle micro-contrast boost
+          val = (val - 128) * 1.07 + 128;
+          d[idx + c] = Math.max(0, Math.min(255, val));
         }
       }
     }
-  });
+    ctx.putImageData(imgData, 0, 0);
+    return sourceCanvas.toDataURL('image/jpeg', 0.94);
+  }
 
-  document.getElementById('btn-gallery').addEventListener('click', () => {
-    if (lastSavedUrl) {
-      window.open(lastSavedUrl, '_blank');
+  // Shutter Action
+  document.getElementById('shutter-btn').addEventListener('click', () => {
+    if (mode === 'photo') {
+      takePhoto();
     } else {
-      showToast('Сначала сделайте снимок');
+      toggleVideoRecording();
     }
   });
 
-  startCamera();
-  requestAnimationFrame(renderLoop);
+  function takePhoto() {
+    if (navigator.vibrate) navigator.vibrate(15);
+    const outW = 1080;
+    const outH = 1920;
+    renderCurrentFrameToCanvas(workCanvas, outW, outH);
+    rawDataUrl = workCanvas.toDataURL('image/jpeg', 0.92);
+
+    if (aiPhotoEnabled) {
+      document.getElementById('ai-toast').classList.add('active');
+      setTimeout(() => {
+        aiDataUrl = enhanceImageWithAI(workCanvas);
+        document.getElementById('ai-toast').classList.remove('active');
+        openPreviewModal(aiDataUrl, true);
+      }, 60);
+    } else {
+      aiDataUrl = rawDataUrl;
+      openPreviewModal(rawDataUrl, false);
+    }
+  }
+
+  function openPreviewModal(url, hasAI) {
+    showingRaw = false;
+    document.getElementById('preview-result').src = url;
+    const badge = document.getElementById('compare-badge');
+    badge.style.display = hasAI ? 'block' : 'none';
+    badge.textContent = '✨ ПОСЛЕ ИИ';
+    document.getElementById('btn-hold-compare').style.display = hasAI ? 'block' : 'none';
+    document.getElementById('preview-modal').classList.add('active');
+
+    const thumbImg = document.getElementById('thumb-img');
+    thumbImg.src = url;
+    thumbImg.style.display = 'block';
+    document.getElementById('thumb-icon').style.display = 'none';
+  }
+
+  document.getElementById('thumb-preview').addEventListener('click', () => {
+    if (aiDataUrl) openPreviewModal(aiDataUrl, aiPhotoEnabled);
+  });
+
+  document.getElementById('btn-hold-compare').addEventListener('click', () => {
+    showingRaw = !showingRaw;
+    document.getElementById('preview-result').src = showingRaw ? rawDataUrl : aiDataUrl;
+    document.getElementById('compare-badge').textContent = showingRaw ? '📷 ОРИГИНАЛ (ДО)' : '✨ ПОСЛЕ ИИ';
+  });
+
+  document.getElementById('btn-close-modal').addEventListener('click', () => {
+    document.getElementById('preview-modal').classList.remove('active');
+  });
+
+  document.getElementById('btn-save-photo').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = showingRaw ? rawDataUrl : aiDataUrl;
+    a.download = `UltraZoom_${Math.round(currentZoom)}x_${Date.now()}.jpg`;
+    a.click();
+    document.getElementById('preview-modal').classList.remove('active');
+  });
+
+  // 60 FPS Video Recording
+  let videoRaf = null;
+  function toggleVideoRecording() {
+    const btn = document.getElementById('shutter-btn');
+    const pill = document.getElementById('rec-pill');
+
+    if (!isRecording) {
+      isRecording = true;
+      recordedChunks = [];
+      btn.classList.add('recording');
+      pill.classList.add('active');
+      recSeconds = 0;
+      document.getElementById('rec-time').textContent = '00:00';
+
+      recTimer = setInterval(() => {
+        recSeconds++;
+        const m = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+        const s = String(recSeconds % 60).padStart(2, '0');
+        document.getElementById('rec-time').textContent = `${m}:${s}`;
+      }, 1000);
+
+      const drawRecFrame = () => {
+        if (!isRecording) return;
+        renderCurrentFrameToCanvas(workCanvas, 720, 1280);
+        videoRaf = requestAnimationFrame(drawRecFrame);
+      };
+      drawRecFrame();
+
+      const canvasStream = workCanvas.captureStream(60);
+      const mime = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
+      mediaRecorder = new MediaRecorder(canvasStream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `UltraZoom_60FPS_${Date.now()}.${mime === 'video/mp4' ? 'mp4' : 'webm'}`;
+        a.click();
+      };
+      mediaRecorder.start(250);
+    } else {
+      isRecording = false;
+      btn.classList.remove('recording');
+      pill.classList.remove('active');
+      clearInterval(recTimer);
+      cancelAnimationFrame(videoRaf);
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    }
+  }
+
+  // Help Modal
+  document.getElementById('btn-help').addEventListener('click', () => {
+    document.getElementById('help-modal').classList.add('active');
+  });
+  document.getElementById('btn-close-help').addEventListener('click', () => {
+    document.getElementById('help-modal').classList.remove('active');
+  });
+
+  initCamera();
 })();
 </script>
 </body>
